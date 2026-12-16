@@ -295,7 +295,8 @@ fn to_drive_info(disk: &sysinfo::Disk) -> DriveInfo {
 }
 
 fn get_system_snapshot_blocking() -> Result<SystemSnapshot, String> {
-    let mut system = System::new_all();
+    let mut system = System::new_all()
+        .map_err(|error| format!("Cannot read system information: {error}"))?;
     system.refresh_all();
 
     let cpu_name = system
@@ -305,8 +306,9 @@ fn get_system_snapshot_blocking() -> Result<SystemSnapshot, String> {
         .filter(|name| !name.is_empty())
         .unwrap_or_else(|| "Not reported by OS".to_string());
 
-    let disks = Disks::new_with_refreshed_list();
-    let drive_info = disks.list().iter().map(to_drive_info).collect::<Vec<_>>();
+    let disks = Disks::new_with_refreshed_list()
+        .map_err(|error| format!("Cannot read disk information: {error}"))?;
+    let drive_info = disks.iter().map(to_drive_info).collect::<Vec<_>>();
     let (manufacturer, model) = platform_computer_identity();
 
     Ok(SystemSnapshot {
@@ -3446,7 +3448,8 @@ fn collect_linux_firmware() -> FirmwareInfo {
 }
 
 fn collect_hardware_diagnostics_blocking() -> Result<HardwareDiagnostics, String> {
-    let mut system = System::new_all();
+    let mut system = System::new_all()
+        .map_err(|error| format!("Cannot read system information: {error}"))?;
     system.refresh_all();
     // CPU usage is calculated from two samples; wait for a short measurement window.
     thread::sleep(Duration::from_millis(250));
@@ -3467,7 +3470,7 @@ fn collect_hardware_diagnostics_blocking() -> Result<HardwareDiagnostics, String
             } else {
                 cpu.name().to_string()
             },
-            usage_percent: (cpu.cpu_usage() as f64).clamp(0.0, 100.0),
+            usage_percent: (cpu.usage() as f64).clamp(0.0, 100.0),
             frequency_mhz: (cpu.frequency() > 0).then_some(cpu.frequency()),
         })
         .collect::<Vec<_>>();
@@ -3475,7 +3478,8 @@ fn collect_hardware_diagnostics_blocking() -> Result<HardwareDiagnostics, String
     let (detected_manufacturer, detected_model) = platform_computer_identity();
     let vendor_support = vendor_support_profile(&detected_manufacturer, &detected_model);
     let mut sensors = Vec::new();
-    let components = sysinfo::Components::new_with_refreshed_list();
+    let components = sysinfo::Components::new_with_refreshed_list()
+        .map_err(|error| format!("Cannot read temperature sensors: {error}"))?;
     for component in &components {
         if let Some(temp) = component.temperature().filter(|value| value.is_finite()) {
             let critical_limit = component.critical().map(|value| value as f64);
@@ -3664,7 +3668,8 @@ fn collect_hardware_diagnostics_blocking() -> Result<HardwareDiagnostics, String
             }
         }
         if let Ok(entries) = fs::read_dir("/sys/class/net") {
-            let networks = sysinfo::Networks::new_with_refreshed_list();
+            let networks = sysinfo::Networks::new_with_refreshed_list()
+                .map_err(|error| format!("Cannot read network interfaces: {error}"))?;
             for entry in entries.flatten() {
                 let name = entry.file_name().to_string_lossy().to_string();
                 if name == "lo" {
@@ -3877,7 +3882,8 @@ fn run_performance_test_blocking(
             if !(32..=512).contains(&memory_mb) {
                 return Err("RAM smoke-test allocation must be between 32 and 512 MiB.".into());
             }
-            let mut system = System::new();
+            let mut system = System::new()
+                .map_err(|error| format!("Cannot read memory information: {error}"))?;
             system.refresh_memory();
             let requested_bytes = (memory_mb as u64).saturating_mul(1024 * 1024);
             let available_bytes = system.available_memory();

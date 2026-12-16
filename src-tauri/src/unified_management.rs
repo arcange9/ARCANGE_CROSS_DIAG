@@ -1,5 +1,6 @@
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::{
     collections::VecDeque,
     fs,
@@ -98,13 +99,15 @@ struct LiveMetricsCollector {
     last_history_save: Instant,
 }
 impl LiveMetricsCollector {
-    fn new() -> Self {
-        Self {
-            system: System::new_all(),
-            networks: Networks::new_with_refreshed_list(),
+    fn try_new() -> Result<Self, String> {
+        Ok(Self {
+            system: System::new_all()
+                .map_err(|error| format!("Cannot start live metrics collector: {error}"))?,
+            networks: Networks::new_with_refreshed_list()
+                .map_err(|error| format!("Cannot read network interfaces: {error}"))?,
             last_sample: Instant::now(),
             last_history_save: Instant::now(),
-        }
+        })
     }
 }
 #[derive(Default)]
@@ -133,7 +136,10 @@ pub fn get_live_metrics(
     state: State<'_, LiveMetricsState>,
 ) -> Result<LiveMetricsSnapshot, String> {
     let mut guard = state.collector.lock().map_err(|_| "Live metrics collector lock is unavailable.".to_string())?;
-    let collector = guard.get_or_insert_with(LiveMetricsCollector::new);
+    if guard.is_none() {
+        *guard = Some(LiveMetricsCollector::try_new()?);
+    }
+    let collector = guard.as_mut().ok_or("Live metrics collector is unavailable.")?;
     collector.system.refresh_cpu_usage();
     collector.system.refresh_memory();
     collector.system.refresh_processes(ProcessesToUpdate::All, true);
@@ -143,7 +149,7 @@ pub fn get_live_metrics(
 
     let cpu_cores = collector.system.cpus().iter().map(|cpu| LiveCpuCore {
         name: cpu.name().to_string(),
-        usage_percent: f64::from(cpu.cpu_usage()).clamp(0.0, 100.0),
+        usage_percent: f64::from(cpu.usage()).clamp(0.0, 100.0),
         frequency_mhz: cpu.frequency(),
     }).collect();
 
@@ -1014,7 +1020,8 @@ pub fn terminate_process(pid: u32, expected_name: String) -> Result<String, Stri
     if is_protected_process_name(expected) {
         return Err("CrossDiag blocks termination of protected operating-system processes.".into());
     }
-    let mut system = System::new_all();
+    let mut system = System::new_all()
+        .map_err(|error| format!("Cannot read process information: {error}"))?;
     system.refresh_processes(ProcessesToUpdate::All, true);
     let process_id = sysinfo::Pid::from_u32(pid);
     let process = system.process(process_id).ok_or("The process is no longer running.")?;
