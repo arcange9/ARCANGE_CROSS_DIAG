@@ -3,7 +3,7 @@ import {
   Activity, ArrowDown, ArrowUp, BrainCircuit, Boxes, CheckCircle2,
   Cpu, ExternalLink, Gauge, HardDrive, Laptop, MemoryStick, Network, Package, Power,
   RefreshCw, Router, Search, Settings2, ShieldAlert, ShieldCheck, Timer, TerminalSquare,
-  Wifi, XCircle
+  Thermometer, Wifi, XCircle
 } from "lucide-react";
 import {
   discoverPrivateNetwork, getHardwareDiagnostics, getInstalledApplications, getLiveMetrics, getLiveMetricsHistory,

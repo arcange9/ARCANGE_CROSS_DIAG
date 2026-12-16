@@ -34,11 +34,11 @@
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",
-    "lucide-react": "^0.468.0",
-    "react": "^19.1.1",
-    "react-dom": "^19.1.1",
+    "@tauri-apps/plugin-process": "^2.2.0",
     "@tauri-apps/plugin-updater": "^2.10.0",
-    "@tauri-apps/plugin-process": "^2.2.0"
+    "lucide-react": "^1.83.0",
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.0",
@@ -46,7 +46,7 @@
     "@types/react-dom": "^19.1.7",
     "@vitejs/plugin-react": "^6.3.0",
     "typescript": "~5.8.3",
-    "vite": "^7.1.5"
+    "vite": "^8.0.0"
   },
   "packageManager": "npm@10.9.2",
   "engines": {
