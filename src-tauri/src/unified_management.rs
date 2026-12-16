@@ -164,7 +164,7 @@ pub fn get_live_metrics(
     processes.truncate(20);
 
     let network_interfaces = collector.networks.iter().map(|(name, data)| LiveNetworkInterface {
-        name: name.clone(),
+        name: name.to_string_lossy().into_owned(),
         received_bytes_per_sec: data.received() as f64 / elapsed,
         transmitted_bytes_per_sec: data.transmitted() as f64 / elapsed,
         total_received_bytes: data.total_received(),
