@@ -1,3 +1,4 @@
+pub mod unified_management;
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -4493,9 +4494,26 @@ fn collect_platform_faults() -> Result<FaultReport, String> {
 $OutputEncoding = [Console]::OutputEncoding
 $ErrorActionPreference = 'SilentlyContinue'
 $start = (Get-Date).AddDays(-7)
-$events = @(Get-WinEvent -FilterHashtable @{LogName='System'; Level=1,2; StartTime=$start} -MaxEvents 50 | ForEach-Object {
-  [pscustomobject]@{ timestamp=$_.TimeCreated.ToString('o'); severity=$_.LevelDisplayName; source=$_.ProviderName; code=[string]$_.Id; message=($_.Message -replace '\s+',' ').Substring(0,[Math]::Min(700,($_.Message -replace '\s+',' ').Length)) }
-})
+$systemEvents = @(Get-WinEvent -FilterHashtable @{LogName='System'; Level=1,2; StartTime=$start} -MaxEvents 80)
+$hardwareEvents = @(Get-WinEvent -FilterHashtable @{LogName='System'; Id=17,18,19,20; StartTime=$start} -MaxEvents 80)
+$crashEvents = @(Get-WinEvent -FilterHashtable @{LogName='System'; Id=41,6008,1001; StartTime=$start} -MaxEvents 80)
+$appEvents = @(Get-WinEvent -FilterHashtable @{LogName='Application'; Level=1,2; StartTime=$start} -MaxEvents 40)
+$events = @($systemEvents + $hardwareEvents + $crashEvents + $appEvents) |
+  Where-Object { $_ -ne $null } |
+  Group-Object { "$($_.LogName):$($_.RecordId)" } |
+  ForEach-Object { $_.Group | Select-Object -First 1 } |
+  Sort-Object TimeCreated -Descending |
+  Select-Object -First 120 |
+  ForEach-Object {
+    $text = ($_.Message -replace '\s+',' ').Trim()
+    [pscustomobject]@{
+      timestamp=$_.TimeCreated.ToString('o')
+      severity=$_.LevelDisplayName
+      source=("$($_.LogName) / $($_.ProviderName)")
+      code=[string]$_.Id
+      message=$text.Substring(0,[Math]::Min(700,$text.Length))
+    }
+  }
 @($events) | ConvertTo-Json -Depth 4 -Compress
 "#;
     let output = run_command(
@@ -4507,7 +4525,7 @@ $events = @(Get-WinEvent -FilterHashtable @{LogName='System'; Level=1,2; StartTi
             "-Command".into(),
             script.into(),
         ],
-        30,
+        45,
     )?;
     let data: Value = if output.stdout.trim().is_empty() {
         Value::Array(Vec::new())
@@ -4525,13 +4543,24 @@ $events = @(Get-WinEvent -FilterHashtable @{LogName='System'; Level=1,2; StartTi
         .map(|item| SystemFault {
             timestamp: json_string(item.get("timestamp")),
             severity: json_string(item.get("severity")).unwrap_or_else(|| "Error".into()),
-            source: json_string(item.get("source")).unwrap_or_else(|| "Windows System log".into()),
+            source: json_string(item.get("source")).unwrap_or_else(|| "Windows event log".into()),
             code: json_string(item.get("code")),
             message: json_string(item.get("message"))
                 .unwrap_or_else(|| "Event message unavailable".into()),
         })
         .collect();
-    Ok(FaultReport { scanned_at: timestamp_string(), platform: "Windows".into(), source: "Windows System event log (last seven days)".into(), faults, limitations: vec!["Only the System log's critical and error-level events are included; application logs and minidump analysis are separate tasks.".into(), "An event is evidence, not automatic proof that a specific hardware component is defective.".into()] })
+    Ok(FaultReport {
+        scanned_at: timestamp_string(),
+        platform: "Windows".into(),
+        source: "Windows System and Application event logs (last seven days; WHEA and crash events included)".into(),
+        faults,
+        limitations: vec![
+            "Includes critical/error events from System and Application logs, WHEA-related System event IDs 17–20, and shutdown/crash events 41, 6008 and 1001.".into(),
+            "A WHEA, BugCheck or Kernel-Power event is evidence to investigate, not automatic proof that a particular component is defective.".into(),
+            "Minidump and full crash-dump analysis are not performed by this event-log scan. Preserve dump files before changing drivers or firmware.".into(),
+            "Event messages can contain local device names and paths; review a report before sharing it.".into(),
+        ],
+    })
 }
 
 #[cfg(target_os = "linux")]
@@ -5291,6 +5320,7 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
+            app.manage(unified_management::LiveMetricsState::default());
             start_background_storage_scheduler(app.handle().clone());
             Ok(())
         })
@@ -5316,7 +5346,28 @@ pub fn run() {
             open_driver_manager,
             open_system_update_settings,
             inspect_recovery_image,
-            list_recovery_media
+            list_recovery_media,
+            unified_management::get_live_metrics,
+            unified_management::get_live_metrics_history,
+            unified_management::get_monitor_preferences,
+            unified_management::save_monitor_preferences,
+            unified_management::record_monitor_alert,
+            unified_management::get_monitor_alerts,
+            unified_management::run_network_diagnostic,
+            unified_management::get_network_neighbours,
+            unified_management::scan_private_host_ports,
+            unified_management::discover_private_network,
+            unified_management::get_startup_entries,
+            unified_management::get_installed_applications,
+            unified_management::get_power_profiles,
+            unified_management::set_power_profile,
+            unified_management::get_system_utilities,
+            unified_management::launch_system_utility,
+            unified_management::open_system_settings_page,
+            unified_management::open_vendor_support,
+            unified_management::terminate_process,
+            unified_management::scan_cleanup_candidates,
+            unified_management::open_cleanup_location
         ])
         .run(tauri::generate_context!());
 

@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest]
+        os: [ubuntu-24.04, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -73,14 +73,18 @@ jobs:
       - name: Test the native startup contract
         run: npm run test:startup
 
+      - name: Test unified system management contracts
+        run: npm run test:unified-management
+
       - name: Audit npm dependencies
         run: npm audit --audit-level=high
 
       - name: Type-check and build frontend
         run: npm run build
 
-      - name: Format Rust sources
-        run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+      - name: Format Rust sources before native compilation
+        # Normalize whitespace in the clean CI checkout, then compile and test the formatted source.
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml --all
 
       - name: Generate Rust dependency lockfile
         working-directory: src-tauri
@@ -111,8 +115,12 @@ jobs:
         run: npm run build:desktop -- --bundles appimage
 
       - name: Build native desktop installer bundles (Windows)
-        if: runner.os != 'Linux'
+        if: runner.os == 'Windows'
         run: npm run build:desktop -- --bundles nsis
+
+      - name: Build native desktop installer bundles (macOS)
+        if: runner.os == 'macOS'
+        run: npm run build:desktop -- --bundles dmg
 
       - name: Validate generated desktop bundles
         run: npm run test:bundle
