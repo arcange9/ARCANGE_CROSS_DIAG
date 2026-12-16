@@ -3675,7 +3675,7 @@ fn collect_hardware_diagnostics_blocking() -> Result<HardwareDiagnostics, String
                 if name == "lo" {
                     continue;
                 }
-                let stats = networks.get(&name);
+                let stats = networks.get(std::ffi::OsStr::new(&name));
                 network_adapters.push(NetworkAdapterInfo {
                     name: name.clone(),
                     status: read_text(&entry.path().join("operstate")),
